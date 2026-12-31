@@ -135,3 +135,38 @@ async def test_get_measures_since_skips_malformed_items() -> None:
     measures = await api.get_measures_since("dev1", datetime(2026, 12, 1, tzinfo=UTC))
     assert [m.id for m in measures] == ["m1"]
     assert measures[0].power_w == pytest.approx(6800.0)
+
+
+async def test_get_retries_transient_network_errors_before_failing() -> None:
+    from unittest.mock import patch
+
+    import aiohttp
+
+    calls = 0
+
+    def _flaky_get(*_args: Any, **_kwargs: Any) -> _FakeResponse:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise aiohttp.ClientError("temporary TLS failure")
+        return _FakeResponse(200, {"showers": [{"_id": "s1"}]})
+
+    session = MagicMock()
+    session.post.return_value = _FakeResponse(
+        200, {"token": "t1", "userId": "u1", "energyPrice": 1.0, "waterPrice": 0.0}
+    )
+    session.get.side_effect = _flaky_get
+    api = ZagonelApi(session, "a@b.com", "secret")
+
+    with patch("custom_components.zagonel_smartbanho.api.RETRY_DELAYS", (0.0, 0.0)):
+        showers = await api.get_showers()
+    assert showers == [{"_id": "s1"}]
+    assert calls == 3
+
+    # Always failing exhausts retries and raises ZagonelError
+    session.get.side_effect = aiohttp.ClientError("still down")
+    with (
+        patch("custom_components.zagonel_smartbanho.api.RETRY_DELAYS", (0.0, 0.0)),
+        pytest.raises(ZagonelError),
+    ):
+        await api.get_showers()

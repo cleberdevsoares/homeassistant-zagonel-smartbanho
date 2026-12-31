@@ -241,3 +241,23 @@ async def test_options_flow_saves_custom_wattage_and_never_exposes_passwords(
         )
         assert pwd_key.default is vol.UNDEFINED
         assert step_form["data_schema"].schema[pwd_key] is PASSWORD_SELECTOR
+
+
+def test_connected_binary_sensor_stays_available_when_rest_poll_fails(
+    fake_hass: MagicMock,
+) -> None:
+    from custom_components.zagonel_smartbanho.binary_sensor import ZagonelConnected
+
+    coordinator = MagicMock()
+    coordinator.hass = fake_hass
+    coordinator.last_update_success = False
+    coordinator.mqtt = object()
+    coordinator.mqtt_connected = True
+    shower = Shower(device_id="dev1", name="Suite")
+
+    entity = ZagonelConnected(coordinator, shower, "connected")
+    assert entity.available is True
+    assert entity.is_on is True
+
+    coordinator.mqtt = None
+    assert entity.available is False

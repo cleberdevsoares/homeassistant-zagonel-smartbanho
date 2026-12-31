@@ -27,6 +27,9 @@ class ZagonelAuthError(ZagonelError):
     """Invalid credentials."""
 
 
+RETRY_DELAYS = (2.0, 5.0)
+
+
 def raw_power_to_watts(
     raw_power: float,
     voltage_mv: float,
@@ -180,10 +183,12 @@ class ZagonelApi:
             return data
 
     async def _get(self, path: str) -> Any:
-        """Perform an authenticated GET request with automatic single token refresh."""
+        """Perform an authenticated GET request with token refresh and transient retries."""
         if self._token is None:
             await self.login()
-        for attempt in range(2):
+        reauthenticated = False
+        net_attempt = 0
+        while True:
             token = self._token
             try:
                 async with self._session.get(
@@ -191,15 +196,23 @@ class ZagonelApi:
                     headers={"Authorization": f"Bearer {token}"},
                     timeout=aiohttp.ClientTimeout(total=20),
                 ) as resp:
-                    if resp.status in (401, 403) and attempt == 0:
+                    if resp.status in (401, 403):
+                        if reauthenticated:
+                            raise ZagonelAuthError(
+                                "Token rejected after re-authentication"
+                            )
+                        reauthenticated = True
                         await self.login(failed_token=token)
                         continue
                     if resp.status != 200:
                         raise ZagonelError(f"GET {path} failed (HTTP {resp.status})")
                     return await resp.json(content_type=None)
             except (aiohttp.ClientError, TimeoutError) as err:
+                if net_attempt < len(RETRY_DELAYS):
+                    await asyncio.sleep(RETRY_DELAYS[net_attempt])
+                    net_attempt += 1
+                    continue
                 raise ZagonelError(f"Communication error on {path}: {err}") from err
-        raise ZagonelAuthError("Token rejected after re-authentication")
 
     async def get_showers(self) -> list[dict[str, Any]]:
         """Return all showers registered to the authenticated user."""

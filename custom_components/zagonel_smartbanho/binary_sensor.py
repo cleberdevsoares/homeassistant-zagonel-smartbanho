@@ -59,6 +59,11 @@ class ZagonelConnected(ZagonelEntity, BinarySensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
+    def available(self) -> bool:
+        """Reflect MQTT connectivity even if a REST history poll fails."""
+        return self.coordinator.mqtt is not None
+
+    @property
     def is_on(self) -> bool:
         """Return True while connected to the Zagonel MQTT broker."""
         return self.coordinator.mqtt_connected
