@@ -1,6 +1,10 @@
 {
   "domain": "zagonel_smartbanho",
   "name": "Zagonel Smart Banho",
+  "categories": [
+    "water_management",
+    "energy"
+  ],
   "codeowners": [
     "@cleberdevsoares"
   ],

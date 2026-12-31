@@ -52,6 +52,10 @@ def _collect_keys_and_placeholders(
         if isinstance(value, dict):
             out.update(_collect_keys_and_placeholders(value, path))
         elif isinstance(value, str):
+            # Hassfest forbids single-quoted placeholders like '{foo}'.
+            assert not re.search(r"'\{\w+\}'", value), (
+                f"Single-quoted placeholder at {path}: {value!r}"
+            )
             out[path] = set(re.findall(r"\{(\w+)\}", value))
     return out
 

@@ -267,7 +267,7 @@
       "message": "A resident is required when updating a shower by ID."
     },
     "unknown_resident": {
-      "message": "Resident '{resident}' is not configured. Configured residents: {residents}"
+      "message": "Resident {resident} is not configured. Configured residents: {residents}"
     },
     "db_not_configured": {
       "message": "The shower database is not configured in the integration options."
@@ -288,7 +288,7 @@
       "message": "Failed to send command: {error}"
     },
     "invalid_option": {
-      "message": "Invalid option '{option}'."
+      "message": "Invalid option: {option}."
     }
   }
 }

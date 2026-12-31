@@ -267,7 +267,7 @@
       "message": "Para corrigir um banho pelo ID, informe o morador."
     },
     "unknown_resident": {
-      "message": "Morador '{resident}' não está cadastrado. Cadastrados: {residents}"
+      "message": "Morador {resident} não está cadastrado. Cadastrados: {residents}"
     },
     "db_not_configured": {
       "message": "O banco de banhos não está configurado nas opções da integração."
@@ -288,7 +288,7 @@
       "message": "Falha ao enviar comando: {error}"
     },
     "invalid_option": {
-      "message": "Opção inválida '{option}'."
+      "message": "Opção inválida: {option}."
     }
   }
 }
