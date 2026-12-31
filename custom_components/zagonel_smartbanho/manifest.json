@@ -2,7 +2,8 @@
   "domain": "zagonel_smartbanho",
   "name": "Zagonel Smart Banho",
   "categories": [
-    "water_management",
+    "climate.water_heaters",
+    "water",
     "energy"
   ],
   "codeowners": [
