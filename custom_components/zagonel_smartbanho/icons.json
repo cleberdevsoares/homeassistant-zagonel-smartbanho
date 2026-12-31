@@ -1,0 +1,172 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "running": {
+        "default": "mdi:shower-head",
+        "state": {
+          "on": "mdi:shower",
+          "off": "mdi:shower-head"
+        }
+      },
+      "connected": {
+        "default": "mdi:cloud-check-outline",
+        "state": {
+          "off": "mdi:cloud-off-outline"
+        }
+      }
+    },
+    "button": {
+      "refresh": {
+        "default": "mdi:refresh"
+      }
+    },
+    "light": {
+      "led": {
+        "default": "mdi:led-strip-variant"
+      }
+    },
+    "number": {
+      "preset_1": {
+        "default": "mdi:thermometer"
+      },
+      "preset_2": {
+        "default": "mdi:thermometer"
+      },
+      "preset_3": {
+        "default": "mdi:thermometer"
+      },
+      "preset_4": {
+        "default": "mdi:thermometer"
+      },
+      "parental_limit": {
+        "default": "mdi:timer-outline"
+      },
+      "buzzer_volume": {
+        "default": "mdi:volume-high"
+      }
+    },
+    "select": {
+      "control_mode": {
+        "default": "mdi:tune-variant"
+      },
+      "led_mode": {
+        "default": "mdi:palette-outline"
+      },
+      "parental_mode": {
+        "default": "mdi:account-child-outline"
+      },
+      "resident": {
+        "default": "mdi:account-switch"
+      }
+    },
+    "sensor": {
+      "outlet_temperature": {
+        "default": "mdi:thermometer-water"
+      },
+      "inlet_temperature": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "target_temperature": {
+        "default": "mdi:thermometer-auto"
+      },
+      "flow": {
+        "default": "mdi:water-pump"
+      },
+      "power": {
+        "default": "mdi:flash"
+      },
+      "voltage": {
+        "default": "mdi:sine-wave"
+      },
+      "wifi_signal": {
+        "default": "mdi:wifi"
+      },
+      "last_start": {
+        "default": "mdi:history"
+      },
+      "last_duration": {
+        "default": "mdi:timer-outline"
+      },
+      "last_water": {
+        "default": "mdi:water"
+      },
+      "last_energy": {
+        "default": "mdi:lightning-bolt"
+      },
+      "last_cost": {
+        "default": "mdi:cash"
+      },
+      "last_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "last_flow": {
+        "default": "mdi:water-pump"
+      },
+      "last_power": {
+        "default": "mdi:flash"
+      },
+      "today_count": {
+        "default": "mdi:shower"
+      },
+      "today_water": {
+        "default": "mdi:water"
+      },
+      "today_energy": {
+        "default": "mdi:lightning-bolt"
+      },
+      "today_cost": {
+        "default": "mdi:cash"
+      },
+      "today_duration": {
+        "default": "mdi:timer-outline"
+      },
+      "month_count": {
+        "default": "mdi:shower"
+      },
+      "month_water": {
+        "default": "mdi:water"
+      },
+      "month_energy": {
+        "default": "mdi:lightning-bolt"
+      },
+      "month_cost": {
+        "default": "mdi:cash"
+      },
+      "month_duration": {
+        "default": "mdi:timer-outline"
+      },
+      "firmware": {
+        "default": "mdi:chip"
+      },
+      "wifi_ssid": {
+        "default": "mdi:wifi"
+      },
+      "last_resident": {
+        "default": "mdi:account"
+      },
+      "resident_count": {
+        "default": "mdi:account-clock"
+      },
+      "resident_duration": {
+        "default": "mdi:timer-outline"
+      },
+      "resident_water": {
+        "default": "mdi:water"
+      },
+      "resident_energy": {
+        "default": "mdi:lightning-bolt"
+      },
+      "resident_cost": {
+        "default": "mdi:cash"
+      }
+    }
+  },
+  "services": {
+    "definir_morador": {
+      "service": "mdi:account-check"
+    },
+    "importar_historico": {
+      "service": "mdi:cloud-download"
+    }
+  }
+}

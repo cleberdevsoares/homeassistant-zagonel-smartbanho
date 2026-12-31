@@ -30,12 +30,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import ZagonelConfigEntry
 from .const import UNIDENTIFIED
-from .coordinator import Shower
+from .coordinator import Shower, ZagonelCoordinator
 from .entity import ZagonelEntity
 
 
 @dataclass(frozen=True, kw_only=True)
 class ZagonelSensorDescription(SensorEntityDescription):
+    """Describes a Zagonel telemetry or summary sensor."""
+
     value_fn: Callable[[Shower], Any]
     last_reset_fn: Callable[[Shower], datetime | None] | None = None
     attrs_fn: Callable[[Shower], dict[str, Any]] | None = None
@@ -51,7 +53,9 @@ def _last(attr: str, digits: int | None = None) -> Callable[[Shower], Any]:
     return _value
 
 
-def _total(period: str, attr: str, digits: int | None = None) -> Callable[[Shower], Any]:
+def _total(
+    period: str, attr: str, digits: int | None = None
+) -> Callable[[Shower], Any]:
     def _value(shower: Shower) -> Any:
         value = getattr(getattr(shower, period), attr)
         return round(value, digits) if digits is not None else value
@@ -69,41 +73,50 @@ def _live_when_running(key: str) -> Callable[[Shower], Any]:
     return _value
 
 
+def _day_start(shower: Shower) -> datetime | None:
+    return shower.day_start
+
+
 def _month_start(shower: Shower) -> datetime | None:
     return shower.month_start
 
 
-TEMP = {
+TEMP: dict[str, Any] = {
     "device_class": SensorDeviceClass.TEMPERATURE,
     "native_unit_of_measurement": UnitOfTemperature.CELSIUS,
     "state_class": SensorStateClass.MEASUREMENT,
     "suggested_display_precision": 1,
 }
-WATER = {
+WATER: dict[str, Any] = {
     "device_class": SensorDeviceClass.WATER,
     "native_unit_of_measurement": UnitOfVolume.LITERS,
     "suggested_display_precision": 1,
 }
-ENERGY = {
+ENERGY: dict[str, Any] = {
     "device_class": SensorDeviceClass.ENERGY,
     "native_unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR,
     "suggested_display_precision": 3,
 }
-MONEY = {
+MONEY: dict[str, Any] = {
     "device_class": SensorDeviceClass.MONETARY,
-    "native_unit_of_measurement": "BRL",
     "suggested_display_precision": 2,
 }
-DURATION = {
+DURATION: dict[str, Any] = {
     "device_class": SensorDeviceClass.DURATION,
     "native_unit_of_measurement": UnitOfTime.SECONDS,
     "suggested_unit_of_measurement": UnitOfTime.MINUTES,
 }
 
 SENSORS: tuple[ZagonelSensorDescription, ...] = (
-    ZagonelSensorDescription(key="outlet_temperature", value_fn=lambda s: s.live("To"), **TEMP),
-    ZagonelSensorDescription(key="inlet_temperature", value_fn=lambda s: s.live("Ti"), **TEMP),
-    ZagonelSensorDescription(key="target_temperature", value_fn=lambda s: s.live("Ts"), **TEMP),
+    ZagonelSensorDescription(
+        key="outlet_temperature", value_fn=lambda s: s.live("To"), **TEMP
+    ),
+    ZagonelSensorDescription(
+        key="inlet_temperature", value_fn=lambda s: s.live("Ti"), **TEMP
+    ),
+    ZagonelSensorDescription(
+        key="target_temperature", value_fn=lambda s: s.live("Ts"), **TEMP
+    ),
     ZagonelSensorDescription(
         key="flow",
         value_fn=_live_when_running("Fl"),
@@ -142,9 +155,13 @@ SENSORS: tuple[ZagonelSensorDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         attrs_fn=lambda s: s.last_measure.as_event_data() if s.last_measure else {},
     ),
-    ZagonelSensorDescription(key="last_duration", value_fn=_last("duration_s"), **DURATION),
+    ZagonelSensorDescription(
+        key="last_duration", value_fn=_last("duration_s"), **DURATION
+    ),
     ZagonelSensorDescription(key="last_water", value_fn=_last("water_l", 2), **WATER),
-    ZagonelSensorDescription(key="last_energy", value_fn=_last("energy_kwh", 4), **ENERGY),
+    ZagonelSensorDescription(
+        key="last_energy", value_fn=_last("energy_kwh", 4), **ENERGY
+    ),
     ZagonelSensorDescription(key="last_cost", value_fn=_last("cost", 2), **MONEY),
     ZagonelSensorDescription(
         key="last_temperature",
@@ -164,18 +181,42 @@ SENSORS: tuple[ZagonelSensorDescription, ...] = (
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
     ),
-    ZagonelSensorDescription(key="today_count", value_fn=_total("today", "count"), state_class=SensorStateClass.TOTAL_INCREASING),
     ZagonelSensorDescription(
-        key="today_water", value_fn=_total("today", "water_l", 1), state_class=SensorStateClass.TOTAL_INCREASING, **WATER
+        key="today_count",
+        value_fn=_total("today", "count"),
+        state_class=SensorStateClass.TOTAL_INCREASING,
     ),
     ZagonelSensorDescription(
-        key="today_energy", value_fn=_total("today", "energy_kwh", 3), state_class=SensorStateClass.TOTAL_INCREASING, **ENERGY
+        key="today_water",
+        value_fn=_total("today", "water_l", 1),
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        **WATER,
     ),
-    ZagonelSensorDescription(key="today_cost", value_fn=_total("today", "cost", 2), **MONEY),
     ZagonelSensorDescription(
-        key="today_duration", value_fn=_total("today", "duration_s"), state_class=SensorStateClass.TOTAL_INCREASING, **DURATION
+        key="today_energy",
+        value_fn=_total("today", "energy_kwh", 3),
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        **ENERGY,
     ),
-    ZagonelSensorDescription(key="month_count", value_fn=_total("month", "count")),
+    ZagonelSensorDescription(
+        key="today_cost",
+        value_fn=_total("today", "cost", 2),
+        state_class=SensorStateClass.TOTAL,
+        last_reset_fn=_day_start,
+        **MONEY,
+    ),
+    ZagonelSensorDescription(
+        key="today_duration",
+        value_fn=_total("today", "duration_s"),
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        **DURATION,
+    ),
+    ZagonelSensorDescription(
+        key="month_count",
+        value_fn=_total("month", "count"),
+        state_class=SensorStateClass.TOTAL,
+        last_reset_fn=_month_start,
+    ),
     ZagonelSensorDescription(
         key="month_water",
         value_fn=_total("month", "water_l", 1),
@@ -190,8 +231,20 @@ SENSORS: tuple[ZagonelSensorDescription, ...] = (
         last_reset_fn=_month_start,
         **ENERGY,
     ),
-    ZagonelSensorDescription(key="month_cost", value_fn=_total("month", "cost", 2), **MONEY),
-    ZagonelSensorDescription(key="month_duration", value_fn=_total("month", "duration_s"), **DURATION),
+    ZagonelSensorDescription(
+        key="month_cost",
+        value_fn=_total("month", "cost", 2),
+        state_class=SensorStateClass.TOTAL,
+        last_reset_fn=_month_start,
+        **MONEY,
+    ),
+    ZagonelSensorDescription(
+        key="month_duration",
+        value_fn=_total("month", "duration_s"),
+        state_class=SensorStateClass.TOTAL,
+        last_reset_fn=_month_start,
+        **DURATION,
+    ),
     ZagonelSensorDescription(
         key="firmware",
         value_fn=lambda s: s.chars.get("Fw_Version"),
@@ -211,8 +264,11 @@ SENSORS: tuple[ZagonelSensorDescription, ...] = (
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ZagonelConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: ZagonelConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
+    """Set up Zagonel sensor entities."""
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
         ZagonelSensor(coordinator, shower, description)
@@ -236,35 +292,74 @@ async def async_setup_entry(
 LAST_RESIDENT = ZagonelSensorDescription(
     key="last_resident",
     value_fn=lambda s: s.last_resident or (UNIDENTIFIED if s.last_measure else None),
-    attrs_fn=lambda s: {"humor": s.last_mood, "morador_pendente": s.pending_resident, "humor_pendente": s.pending_mood},
+    attrs_fn=lambda s: {
+        "humor": s.last_mood,
+        "morador_pendente": s.pending_resident,
+        "humor_pendente": s.pending_mood,
+    },
 )
 
 
 @dataclass(frozen=True, kw_only=True)
 class ZagonelResidentDescription(SensorEntityDescription):
+    """Describes a monthly per-resident sensor."""
+
     metric: str
-    scale: float = 1
 
 
 RESIDENT_SENSORS: tuple[ZagonelResidentDescription, ...] = (
-    ZagonelResidentDescription(key="resident_count", metric="count", state_class=SensorStateClass.TOTAL),
-    ZagonelResidentDescription(key="resident_duration", metric="duration_s", **DURATION),
-    ZagonelResidentDescription(key="resident_water", metric="water_l", **WATER),
-    ZagonelResidentDescription(key="resident_energy", metric="energy_kwh", **ENERGY),
-    ZagonelResidentDescription(key="resident_cost", metric="cost", **MONEY),
+    ZagonelResidentDescription(
+        key="resident_count", metric="count", state_class=SensorStateClass.TOTAL
+    ),
+    ZagonelResidentDescription(
+        key="resident_duration",
+        metric="duration_s",
+        state_class=SensorStateClass.TOTAL,
+        **DURATION,
+    ),
+    ZagonelResidentDescription(
+        key="resident_water",
+        metric="water_l",
+        state_class=SensorStateClass.TOTAL,
+        **WATER,
+    ),
+    ZagonelResidentDescription(
+        key="resident_energy",
+        metric="energy_kwh",
+        state_class=SensorStateClass.TOTAL,
+        **ENERGY,
+    ),
+    ZagonelResidentDescription(
+        key="resident_cost",
+        metric="cost",
+        state_class=SensorStateClass.TOTAL,
+        **MONEY,
+    ),
 )
 
 
 def _slug(text: str) -> str:
-    return "".join(c if c.isalnum() else "_" for c in unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()).strip("_")
+    return "".join(
+        c if c.isalnum() else "_"
+        for c in unicodedata.normalize("NFKD", text)
+        .encode("ascii", "ignore")
+        .decode()
+        .lower()
+    ).strip("_")
 
 
 class ZagonelResidentSensor(ZagonelEntity, SensorEntity):
-    """Monthly totals of one resident, read from the shower database."""
+    """Monthly totals of one resident, read from the optional shower database."""
 
     entity_description: ZagonelResidentDescription
 
-    def __init__(self, coordinator, shower: Shower, resident: str, description: ZagonelResidentDescription) -> None:
+    def __init__(
+        self,
+        coordinator: ZagonelCoordinator,
+        shower: Shower,
+        resident: str,
+        description: ZagonelResidentDescription,
+    ) -> None:
         super().__init__(coordinator, shower, f"{description.key}_{_slug(resident)}")
         self._attr_translation_key = description.key
         self._attr_translation_placeholders = {"morador": resident}
@@ -272,38 +367,71 @@ class ZagonelResidentSensor(ZagonelEntity, SensorEntity):
         self.resident = resident
 
     @property
+    def native_unit_of_measurement(self) -> str | None:
+        """Return Home Assistant's configured currency for monetary sensors."""
+        if self.entity_description.device_class == SensorDeviceClass.MONETARY:
+            return self.hass.config.currency
+        return self.entity_description.native_unit_of_measurement
+
+    @property
     def native_value(self) -> float | int:
-        value = self.shower.residents_month.get(self.resident, {}).get(self.entity_description.metric, 0)
+        """Return the resident's aggregated monthly metric."""
+        value = self.shower.residents_month.get(self.resident, {}).get(
+            self.entity_description.metric, 0
+        )
         return round(value, 4) if isinstance(value, float) else value
 
     @property
     def last_reset(self) -> datetime | None:
-        return self.shower.month_start if self.entity_description.state_class == SensorStateClass.TOTAL else None
+        """Return the start of the current billing month."""
+        return (
+            self.shower.month_start
+            if self.entity_description.state_class == SensorStateClass.TOTAL
+            else None
+        )
 
     @property
     def available(self) -> bool:
+        """Return True while the coordinator and database are reachable."""
         return super().available and self.coordinator.db_ok
 
 
 class ZagonelSensor(ZagonelEntity, SensorEntity):
+    """Telemetry, diagnostic, or summary sensor for a Zagonel shower."""
+
     entity_description: ZagonelSensorDescription
 
-    def __init__(self, coordinator, shower: Shower, description: ZagonelSensorDescription) -> None:
+    def __init__(
+        self,
+        coordinator: ZagonelCoordinator,
+        shower: Shower,
+        description: ZagonelSensorDescription,
+    ) -> None:
         super().__init__(coordinator, shower, description.key)
         self.entity_description = description
 
     @property
+    def native_unit_of_measurement(self) -> str | None:
+        """Return Home Assistant's configured currency for monetary sensors."""
+        if self.entity_description.device_class == SensorDeviceClass.MONETARY:
+            return self.hass.config.currency
+        return self.entity_description.native_unit_of_measurement
+
+    @property
     def native_value(self) -> Any:
+        """Return the sensor value."""
         return self.entity_description.value_fn(self.shower)
 
     @property
     def last_reset(self) -> datetime | None:
+        """Return the period reset timestamp for TOTAL sensors."""
         if self.entity_description.last_reset_fn is None:
             return None
         return self.entity_description.last_reset_fn(self.shower)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return optional extra state attributes."""
         if self.entity_description.attrs_fn is None:
             return None
         return self.entity_description.attrs_fn(self.shower)
