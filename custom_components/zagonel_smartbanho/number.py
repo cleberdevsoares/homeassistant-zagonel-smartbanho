@@ -1,21 +1,34 @@
-"""Number entities (presets, parental limit, volume) for Zagonel Smart Banho."""
+"""Number entities (presets, parental limit, buzzer volume) for Zagonel Smart Banho."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from homeassistant.components.number import NumberDeviceClass, NumberEntityDescription, NumberMode, NumberEntity
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import ZagonelConfigEntry
+from .coordinator import Shower, ZagonelCoordinator
 from .entity import ZagonelControlEntity
 
 
 @dataclass(frozen=True, kw_only=True)
 class ZagonelNumberDescription(NumberEntityDescription):
+    """Describes a Zagonel numeric configuration entity."""
+
     field: str
     to_device: Callable[[float], int]
     from_device: Callable[[int], float]
@@ -66,8 +79,11 @@ NUMBERS: tuple[ZagonelNumberDescription, ...] = (
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ZagonelConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: ZagonelConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
+    """Set up Zagonel number entities."""
     coordinator = entry.runtime_data
     async_add_entities(
         ZagonelNumber(coordinator, shower, description)
@@ -77,18 +93,29 @@ async def async_setup_entry(
 
 
 class ZagonelNumber(ZagonelControlEntity, NumberEntity):
+    """Writable numeric setting on a Zagonel shower."""
+
     entity_description: ZagonelNumberDescription
 
-    def __init__(self, coordinator, shower, description: ZagonelNumberDescription) -> None:
+    def __init__(
+        self,
+        coordinator: ZagonelCoordinator,
+        shower: Shower,
+        description: ZagonelNumberDescription,
+    ) -> None:
         super().__init__(coordinator, shower, description.key)
         self.entity_description = description
 
     @property
     def native_value(self) -> float | None:
+        """Return the current setting value."""
         raw = self.shower.chars.get(self.entity_description.field)
         return None if raw is None else self.entity_description.from_device(raw)
 
     async def async_set_native_value(self, value: float) -> None:
+        """Send a new setting value to the shower."""
         await self.coordinator.async_send(
-            self.shower, self.entity_description.field, self.entity_description.to_device(value)
+            self.shower,
+            self.entity_description.field,
+            self.entity_description.to_device(value),
         )

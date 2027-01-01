@@ -15,6 +15,14 @@
         "data": {
           "password": "Password"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Smart Banho account",
+        "description": "Update the e-mail and password for your Zagonel Smart Banho account.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -25,7 +33,8 @@
     "abort": {
       "already_configured": "This account is already configured",
       "reauth_successful": "Password updated",
-      "unique_id_mismatch": "This password belongs to another account"
+      "reconfigure_successful": "Account credentials updated",
+      "unique_id_mismatch": "This account does not match the configured account"
     }
   },
   "entity": {
@@ -44,21 +53,21 @@
     },
     "light": {
       "led": {
-        "name": "LED"
+        "name": "LED fixed color"
       }
     },
     "number": {
       "preset_1": {
-        "name": "Preset 1"
+        "name": "Preset 1 temperature"
       },
       "preset_2": {
-        "name": "Preset 2"
+        "name": "Preset 2 temperature"
       },
       "preset_3": {
-        "name": "Preset 3"
+        "name": "Preset 3 temperature"
       },
       "preset_4": {
-        "name": "Preset 4"
+        "name": "Preset 4 temperature"
       },
       "parental_limit": {
         "name": "Parental limit"
@@ -192,15 +201,20 @@
           "shutdown": "Shut down",
           "sound_and_shutdown": "Sound and shut down"
         }
+      },
+      "resident": {
+        "name": "Shower resident"
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Residents and database",
-        "description": "Residents separated by commas (Visitante is added automatically). The MariaDB/MySQL database is optional: with it every shower is stored with the resident.",
+        "title": "Shower wattage, residents and database",
+        "description": "Adjust your shower's rated wattage (e.g. 6800 W or 7500 W at 220 V). Residents are separated by commas (Visitante is added automatically). The MariaDB/MySQL database is optional.",
         "data": {
+          "power_220v": "Rated power at 220 V (W)",
+          "power_127v": "Rated power at 127 V (W)",
           "moradores": "Residents",
           "db_host": "Database server (IP)",
           "db_port": "Port",
@@ -225,7 +239,7 @@
         },
         "humor": {
           "name": "Mood",
-          "description": "How the day was (bom, cansativo, ruim)."
+          "description": "How the day was (e.g. good, tiring, bad)."
         },
         "device_id": {
           "name": "Shower",
@@ -240,6 +254,41 @@
     "importar_historico": {
       "name": "Import shower history",
       "description": "Fetches every old shower from the Zagonel cloud into the Home Assistant statistics (Energy dashboard) and, if configured, into the database. Runs in the background and reports with a notification."
+    }
+  },
+  "exceptions": {
+    "resident_or_mood_required": {
+      "message": "Provide a resident and/or a mood."
+    },
+    "integration_not_loaded": {
+      "message": "Zagonel Smart Banho integration is not loaded."
+    },
+    "resident_required_for_measure_id": {
+      "message": "A resident is required when updating a shower by ID."
+    },
+    "unknown_resident": {
+      "message": "Resident {resident} is not configured. Configured residents: {residents}"
+    },
+    "db_not_configured": {
+      "message": "The shower database is not configured in the integration options."
+    },
+    "db_write_failed": {
+      "message": "Failed to write to the shower database: {error}"
+    },
+    "import_already_running": {
+      "message": "History import is already running."
+    },
+    "shower_running": {
+      "message": "The shower only accepts setting changes while it is off."
+    },
+    "mqtt_disconnected": {
+      "message": "Not connected to the Zagonel server."
+    },
+    "command_failed": {
+      "message": "Failed to send command: {error}"
+    },
+    "invalid_option": {
+      "message": "Invalid option: {option}."
     }
   }
 }

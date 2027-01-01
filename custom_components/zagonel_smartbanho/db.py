@@ -1,8 +1,8 @@
-"""MariaDB/MySQL storage of showers with the resident who took them."""
+"""Optional MariaDB/MySQL storage for showers and resident attribution."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pymysql
@@ -37,10 +37,12 @@ CREATE TABLE IF NOT EXISTS banhos (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 """
 
+
 def _utc_naive(value: datetime | None) -> datetime | None:
+    """Convert an aware datetime to a naive UTC datetime for MySQL DATETIME columns."""
     if value is None:
         return None
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.astimezone(UTC).replace(tzinfo=None)
 
 
 def measure_row(
@@ -51,6 +53,7 @@ def measure_row(
     humor: str | None = None,
     detected_start: datetime | None = None,
 ) -> dict[str, Any]:
+    """Build a database row dictionary from a Measure instance."""
     return {
         "id": measure.id,
         "chuveiro_id": shower_id,
@@ -73,10 +76,59 @@ def measure_row(
     }
 
 
-class BanhoDB:
-    """Thin synchronous wrapper; every method runs in the executor."""
+def _upsert_with_resident_cur(cur: Any, row: dict[str, Any]) -> None:
+    cols = list(row)
+    sql = (
+        f"INSERT INTO banhos ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+        "ON DUPLICATE KEY UPDATE morador = VALUES(morador), humor = VALUES(humor), "
+        "inicio = COALESCE(VALUES(inicio), inicio)"
+    )
+    cur.execute(sql, tuple(row[c] for c in cols))
 
-    def __init__(self, host: str, port: int, database: str, user: str, password: str) -> None:
+
+def _insert_ignore_cur(cur: Any, rows: list[dict[str, Any]]) -> int:
+    if not rows:
+        return 0
+    cols = list(rows[0])
+    sql = (
+        f"INSERT IGNORE INTO banhos ({', '.join(cols)}) "
+        f"VALUES ({', '.join(['%s'] * len(cols))})"
+    )
+    return cur.executemany(sql, [tuple(r[c] for c in cols) for r in rows])
+
+
+def _resident_of_cur(cur: Any, measure_id: str) -> tuple[str | None, str | None]:
+    cur.execute("SELECT morador, humor FROM banhos WHERE id = %s", (measure_id,))
+    row = cur.fetchone()
+    return (row[0], row[1]) if row else (None, None)
+
+
+def _month_totals_cur(
+    cur: Any, shower_id: str, month_start: datetime
+) -> dict[str, dict[str, float]]:
+    cur.execute(
+        "SELECT morador, COUNT(*), SUM(duracao_s), SUM(agua_l), SUM(energia_kwh), SUM(custo) "
+        "FROM banhos WHERE chuveiro_id = %s AND inicio_nuvem >= %s GROUP BY morador",
+        (shower_id, _utc_naive(month_start)),
+    )
+    return {
+        morador: {
+            "count": int(count),
+            "duration_s": int(duration or 0),
+            "water_l": float(water or 0),
+            "energy_kwh": float(energy or 0),
+            "cost": float(cost or 0),
+        }
+        for morador, count, duration, water, energy, cost in cur.fetchall()
+    }
+
+
+class BanhoDB:
+    """Thin synchronous wrapper; every method must run in the Home Assistant executor."""
+
+    def __init__(
+        self, host: str, port: int, database: str, user: str, password: str
+    ) -> None:
         self._params = {
             "host": host,
             "port": port,
@@ -94,31 +146,51 @@ class BanhoDB:
         return pymysql.connect(**self._params)
 
     def setup(self) -> None:
+        """Create the showers table if it does not already exist."""
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(SCHEMA)
 
+    def sync_cycle(
+        self,
+        *,
+        ensure_schema: bool,
+        queued_rows: list[dict[str, Any]],
+        measure_rows: list[dict[str, Any]],
+        shower_id: str,
+        last_measure_id: str | None,
+        month_start: datetime | None,
+    ) -> tuple[int, tuple[str | None, str | None], dict[str, dict[str, float]]]:
+        """Execute a full periodic DB sync using a single MySQL connection."""
+        committed = 0
+        resident_info: tuple[str | None, str | None] = (None, None)
+        totals: dict[str, dict[str, float]] = {}
+        with self._connect() as conn, conn.cursor() as cur:
+            if ensure_schema:
+                cur.execute(SCHEMA)
+            for row in queued_rows:
+                _upsert_with_resident_cur(cur, row)
+                committed += 1
+            _insert_ignore_cur(cur, measure_rows)
+            if last_measure_id is not None:
+                resident_info = _resident_of_cur(cur, last_measure_id)
+            if month_start is not None:
+                totals = _month_totals_cur(cur, shower_id, month_start)
+        return committed, resident_info, totals
+
     def insert_ignore(self, rows: list[dict[str, Any]]) -> int:
+        """Insert rows, ignoring entries whose primary key already exists."""
         if not rows:
             return 0
-        cols = list(rows[0])
-        sql = (
-            f"INSERT IGNORE INTO banhos ({', '.join(cols)}) "
-            f"VALUES ({', '.join(['%s'] * len(cols))})"
-        )
         with self._connect() as conn, conn.cursor() as cur:
-            return cur.executemany(sql, [tuple(r[c] for c in cols) for r in rows])
+            return _insert_ignore_cur(cur, rows)
 
     def upsert_with_resident(self, row: dict[str, Any]) -> None:
-        cols = list(row)
-        sql = (
-            f"INSERT INTO banhos ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
-            "ON DUPLICATE KEY UPDATE morador = VALUES(morador), humor = VALUES(humor), "
-            "inicio = COALESCE(VALUES(inicio), inicio)"
-        )
+        """Insert a row or update its resident, mood, and detected start time."""
         with self._connect() as conn, conn.cursor() as cur:
-            cur.execute(sql, tuple(row[c] for c in cols))
+            _upsert_with_resident_cur(cur, row)
 
     def set_resident(self, measure_id: str, morador: str, humor: str | None) -> int:
+        """Update the resident and optional mood for a specific shower ID."""
         with self._connect() as conn, conn.cursor() as cur:
             return cur.execute(
                 "UPDATE banhos SET morador = %s, humor = COALESCE(%s, humor) WHERE id = %s",
@@ -126,30 +198,19 @@ class BanhoDB:
             )
 
     def existing_ids(self, shower_id: str) -> set[str]:
+        """Return all stored measure IDs for a given shower."""
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT id FROM banhos WHERE chuveiro_id = %s", (shower_id,))
             return {row[0] for row in cur.fetchall()}
 
     def resident_of(self, measure_id: str) -> tuple[str | None, str | None]:
+        """Return the stored (resident, mood) pair for a measure ID."""
         with self._connect() as conn, conn.cursor() as cur:
-            cur.execute("SELECT morador, humor FROM banhos WHERE id = %s", (measure_id,))
-            row = cur.fetchone()
-            return (row[0], row[1]) if row else (None, None)
+            return _resident_of_cur(cur, measure_id)
 
-    def month_totals(self, shower_id: str, month_start: datetime) -> dict[str, dict[str, float]]:
+    def month_totals(
+        self, shower_id: str, month_start: datetime
+    ) -> dict[str, dict[str, float]]:
+        """Aggregate monthly shower totals grouped by resident."""
         with self._connect() as conn, conn.cursor() as cur:
-            cur.execute(
-                "SELECT morador, COUNT(*), SUM(duracao_s), SUM(agua_l), SUM(energia_kwh), SUM(custo) "
-                "FROM banhos WHERE chuveiro_id = %s AND inicio_nuvem >= %s GROUP BY morador",
-                (shower_id, _utc_naive(month_start)),
-            )
-            return {
-                morador: {
-                    "count": int(count),
-                    "duration_s": int(duration or 0),
-                    "water_l": float(water or 0),
-                    "energy_kwh": float(energy or 0),
-                    "cost": float(cost or 0),
-                }
-                for morador, count, duration, water, energy, cost in cur.fetchall()
-            }
+            return _month_totals_cur(cur, shower_id, month_start)

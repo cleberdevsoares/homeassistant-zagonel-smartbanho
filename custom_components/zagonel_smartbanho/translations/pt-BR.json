@@ -15,6 +15,14 @@
         "data": {
           "password": "Senha"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigurar conta Smart Banho",
+        "description": "Atualize o e-mail e a senha da sua conta Zagonel Smart Banho.",
+        "data": {
+          "email": "E-mail",
+          "password": "Senha"
+        }
       }
     },
     "error": {
@@ -25,7 +33,8 @@
     "abort": {
       "already_configured": "Esta conta já está configurada",
       "reauth_successful": "Senha atualizada",
-      "unique_id_mismatch": "Esta senha é de outra conta"
+      "reconfigure_successful": "Credenciais da conta atualizadas",
+      "unique_id_mismatch": "Esta conta não corresponde à conta configurada"
     }
   },
   "entity": {
@@ -44,21 +53,21 @@
     },
     "light": {
       "led": {
-        "name": "LED"
+        "name": "Cor fixa do LED"
       }
     },
     "number": {
       "preset_1": {
-        "name": "Preset 1"
+        "name": "Temperatura da Definição 1"
       },
       "preset_2": {
-        "name": "Preset 2"
+        "name": "Temperatura da Definição 2"
       },
       "preset_3": {
-        "name": "Preset 3"
+        "name": "Temperatura da Definição 3"
       },
       "preset_4": {
-        "name": "Preset 4"
+        "name": "Temperatura da Definição 4"
       },
       "parental_limit": {
         "name": "Limite do controle dos pais"
@@ -192,15 +201,20 @@
           "shutdown": "Desliga o chuveiro",
           "sound_and_shutdown": "Aviso sonoro e desliga"
         }
+      },
+      "resident": {
+        "name": "Morador do banho"
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Moradores e banco de dados",
-        "description": "Moradores separados por vírgula (Visitante entra sozinho). O banco MariaDB/MySQL é opcional: com ele cada banho fica gravado com o morador.",
+        "title": "Potência, moradores e banco de dados",
+        "description": "Ajuste a potência nominal do chuveiro (ex.: 6800 W ou 7500 W em 220 V). Moradores separados por vírgula (Visitante entra sozinho). O banco MariaDB/MySQL é opcional.",
         "data": {
+          "power_220v": "Potência nominal em 220 V (W)",
+          "power_127v": "Potência nominal em 127 V (W)",
           "moradores": "Moradores",
           "db_host": "Servidor do banco (IP)",
           "db_port": "Porta",
@@ -240,6 +254,41 @@
     "importar_historico": {
       "name": "Importar histórico de banhos",
       "description": "Busca na nuvem da Zagonel todos os banhos antigos e grava nas estatísticas do Home Assistant (painel de Energia) e, se configurado, no banco. Roda em segundo plano e avisa por notificação ao terminar."
+    }
+  },
+  "exceptions": {
+    "resident_or_mood_required": {
+      "message": "Informe o morador e/ou o humor."
+    },
+    "integration_not_loaded": {
+      "message": "Integração Zagonel Smart Banho não carregada."
+    },
+    "resident_required_for_measure_id": {
+      "message": "Para corrigir um banho pelo ID, informe o morador."
+    },
+    "unknown_resident": {
+      "message": "Morador {resident} não está cadastrado. Cadastrados: {residents}"
+    },
+    "db_not_configured": {
+      "message": "O banco de banhos não está configurado nas opções da integração."
+    },
+    "db_write_failed": {
+      "message": "Falha ao gravar no banco de banhos: {error}"
+    },
+    "import_already_running": {
+      "message": "A importação do histórico já está em andamento."
+    },
+    "shower_running": {
+      "message": "O chuveiro só aceita alterações quando está desligado."
+    },
+    "mqtt_disconnected": {
+      "message": "Sem conexão com o servidor da Zagonel."
+    },
+    "command_failed": {
+      "message": "Falha ao enviar comando: {error}"
+    },
+    "invalid_option": {
+      "message": "Opção inválida: {option}."
     }
   }
 }
