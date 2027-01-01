@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
     HomeAssistantError,
     ServiceValidationError,
 )
@@ -212,6 +213,8 @@ class ZagonelCoordinator(DataUpdateCoordinator[dict[str, Shower]]):
             raw_showers = await self.api.get_showers()
         except ZagonelAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
+        except ZagonelError as err:
+            raise ConfigEntryNotReady(str(err)) from err
         for raw in raw_showers:
             device_id = raw.get("_id") or raw.get("id")
             if not device_id:

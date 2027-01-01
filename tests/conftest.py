@@ -107,9 +107,13 @@ def _install_ha_stubs() -> None:
     class ConfigEntryAuthFailed(HomeAssistantError):
         pass
 
+    class ConfigEntryNotReady(HomeAssistantError):
+        pass
+
     exc.HomeAssistantError = HomeAssistantError
     exc.ServiceValidationError = ServiceValidationError
     exc.ConfigEntryAuthFailed = ConfigEntryAuthFailed
+    exc.ConfigEntryNotReady = ConfigEntryNotReady
 
     # homeassistant.config_entries
     ce = _make_module("homeassistant.config_entries")

@@ -72,6 +72,8 @@ def test_parse_measure_rejects_missing_id_or_zero_timestamp() -> None:
 
 
 async def test_login_auth_error_and_server_error() -> None:
+    from unittest.mock import patch
+
     session = MagicMock()
     session.post.return_value = _FakeResponse(401, {})
     api = ZagonelApi(session, "a@b.com", "wrong")
@@ -79,7 +81,10 @@ async def test_login_auth_error_and_server_error() -> None:
         await api.login()
 
     session.post.return_value = _FakeResponse(500, {})
-    with pytest.raises(ZagonelError):
+    with (
+        patch("custom_components.zagonel_smartbanho.api.RETRY_DELAYS", (0.0, 0.0)),
+        pytest.raises(ZagonelError),
+    ):
         await api.login()
 
 
@@ -170,3 +175,36 @@ async def test_get_retries_transient_network_errors_before_failing() -> None:
         pytest.raises(ZagonelError),
     ):
         await api.get_showers()
+
+    # Transient HTTP 500 on GET and ClientError/500 on login also retry and recover
+    get_calls = 0
+
+    def _flaky_500(*_args: Any, **_kwargs: Any) -> _FakeResponse:
+        nonlocal get_calls
+        get_calls += 1
+        if get_calls == 1:
+            return _FakeResponse(500, {})
+        return _FakeResponse(200, {"showers": [{"_id": "s2"}]})
+
+    session.get.side_effect = _flaky_500
+    with patch("custom_components.zagonel_smartbanho.api.RETRY_DELAYS", (0.0, 0.0)):
+        assert await api.get_showers() == [{"_id": "s2"}]
+    assert get_calls == 2
+
+    login_calls = 0
+
+    def _flaky_login(*_args: Any, **_kwargs: Any) -> _FakeResponse:
+        nonlocal login_calls
+        login_calls += 1
+        if login_calls == 1:
+            raise aiohttp.ClientError("temporary TLS failure")
+        if login_calls == 2:
+            return _FakeResponse(503, {})
+        return _FakeResponse(200, {"token": "t-ok", "userId": "u1"})
+
+    session.post.side_effect = _flaky_login
+    api2 = ZagonelApi(session, "a@b.com", "secret")
+    with patch("custom_components.zagonel_smartbanho.api.RETRY_DELAYS", (0.0, 0.0)):
+        await api2.login()
+    assert api2._token == "t-ok"
+    assert login_calls == 3

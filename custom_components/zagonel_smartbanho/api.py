@@ -159,19 +159,34 @@ class ZagonelApi:
             ):
                 return {"token": self._token, "userId": self.user_id}
 
-            try:
-                async with self._session.post(
-                    f"{API_BASE}/users/login",
-                    json={"email": self._email, "password": self._password},
-                    timeout=aiohttp.ClientTimeout(total=15),
-                ) as resp:
-                    if resp.status in (400, 401, 403, 404):
-                        raise ZagonelAuthError(f"Login rejected (HTTP {resp.status})")
-                    if resp.status != 200:
-                        raise ZagonelError(f"Login failed (HTTP {resp.status})")
-                    data = await resp.json(content_type=None)
-            except (aiohttp.ClientError, TimeoutError) as err:
-                raise ZagonelError(f"Communication error during login: {err}") from err
+            data: Any = None
+            for attempt in range(len(RETRY_DELAYS) + 1):
+                try:
+                    async with self._session.post(
+                        f"{API_BASE}/users/login",
+                        json={"email": self._email, "password": self._password},
+                        timeout=aiohttp.ClientTimeout(total=15),
+                    ) as resp:
+                        if resp.status in (400, 401, 403, 404):
+                            raise ZagonelAuthError(
+                                f"Login rejected (HTTP {resp.status})"
+                            )
+                        if resp.status >= 500:
+                            if attempt < len(RETRY_DELAYS):
+                                await asyncio.sleep(RETRY_DELAYS[attempt])
+                                continue
+                            raise ZagonelError(f"Login failed (HTTP {resp.status})")
+                        if resp.status != 200:
+                            raise ZagonelError(f"Login failed (HTTP {resp.status})")
+                        data = await resp.json(content_type=None)
+                        break
+                except (aiohttp.ClientError, TimeoutError) as err:
+                    if attempt < len(RETRY_DELAYS):
+                        await asyncio.sleep(RETRY_DELAYS[attempt])
+                        continue
+                    raise ZagonelError(
+                        f"Communication error during login: {err}"
+                    ) from err
 
             if not isinstance(data, dict) or not data.get("token") or not data.get("userId"):
                 raise ZagonelAuthError("Login response missing token or userId")
@@ -204,6 +219,12 @@ class ZagonelApi:
                         reauthenticated = True
                         await self.login(failed_token=token)
                         continue
+                    if resp.status >= 500:
+                        if net_attempt < len(RETRY_DELAYS):
+                            await asyncio.sleep(RETRY_DELAYS[net_attempt])
+                            net_attempt += 1
+                            continue
+                        raise ZagonelError(f"GET {path} failed (HTTP {resp.status})")
                     if resp.status != 200:
                         raise ZagonelError(f"GET {path} failed (HTTP {resp.status})")
                     return await resp.json(content_type=None)

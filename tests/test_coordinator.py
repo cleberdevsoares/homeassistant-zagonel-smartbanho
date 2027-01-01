@@ -370,3 +370,20 @@ async def test_poll_skips_chars_while_running_and_fetch_timers_cancel_on_measure
     assert "dev1" not in coordinator._fetch_timers
     for cancel in cancels:
         cancel.assert_called_once()
+
+
+async def test_setup_raises_not_ready_on_communication_error(
+    fake_hass: MagicMock,
+) -> None:
+    from custom_components.zagonel_smartbanho.api import ZagonelAuthError, ZagonelError
+    from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+
+    api = MagicMock()
+    api.login = AsyncMock(side_effect=ZagonelError("TLS connection failed"))
+    coordinator = ZagonelCoordinator(fake_hass, _make_entry(), api)
+    with pytest.raises(ConfigEntryNotReady):
+        await coordinator.async_setup()
+
+    api.login = AsyncMock(side_effect=ZagonelAuthError("bad password"))
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator.async_setup()
